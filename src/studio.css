@@ -321,3 +321,7 @@ select:focus,input:focus,.ds-textarea:focus{border-color:var(--primary);box-shad
   .ds-layout{grid-template-columns:1fr}
   .ds-side{position:static}
 }
+
+/* ===== danger button (delete chunk) ===== */
+.ds-btn.danger{color:var(--err);border-color:#f5b7b1}
+.ds-btn.danger:hover:not(:disabled){background:var(--errbg)}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured } from './supabase'
 import { api, assetUrl } from './api'
 import type { Chunk, Profile } from './types'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileText, LogOut, Pencil, RefreshCw, Search, Shield, ShieldCheck, UploadCloud, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileText, LogOut, Pencil, RefreshCw, Search, Shield, ShieldCheck, Trash2, UploadCloud, X } from 'lucide-react'
 import avaadaLogo from './assets/avaada-logo.png'
 import './studio.css'
 
@@ -133,15 +133,27 @@ function App() {
       setNotice('Document extracted and added to your library.')
     } catch (e: any) { setError(e.message); setUploadMessage('') } finally { setUploading(false) }
   }
-  async function exportChunks(reviewed: boolean) {
+  async function exportChunks(mode: 'accepted' | 'file' | 'all') {
+    const query = mode === 'accepted' ? '?reviewed=1' : mode === 'file' ? `?doc=${encodeURIComponent(selectedDoc)}` : ''
+    const name = mode === 'accepted' ? 'pagewise_accepted_chunks.json'
+      : mode === 'file' ? `${selectedDoc}_chunks.json` : 'pagewise_all_chunks.json'
     try {
-      const blob = await api.exportUrl(`?${reviewed ? 'reviewed=1' : `doc=${encodeURIComponent(selectedDoc)}`}`)
+      const blob = await api.exportUrl(query)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = reviewed ? 'pagewise_accepted_chunks.json' : 'pagewise_selected_chunks.json'
+      a.download = name
       a.click()
       URL.revokeObjectURL(url)
+    } catch (e: any) { setError(e.message) }
+  }
+  async function acceptPassed() {
+    const scope = selectedDoc || 'all your documents'
+    if (!window.confirm(`Accept all PASS chunks in ${scope}?`)) return
+    try {
+      const j = await api.acceptPassed(selectedDoc || undefined)
+      setNotice(j.message || 'Done.')
+      await load()
     } catch (e: any) { setError(e.message) }
   }
   async function signIn() {
@@ -212,8 +224,10 @@ function App() {
                   <div className="ds-fact end">
                     <button className="ds-btn" onClick={() => setOpenKeys(new Set(pageItems.map(keyOf)))}>Expand</button>
                     <button className="ds-btn" onClick={() => setOpenKeys(new Set())}>Collapse</button>
-                    <button className="ds-btn" onClick={() => exportChunks(true)}>Export accepted</button>
-                    <button className="ds-btn primary" onClick={() => exportChunks(false)} disabled={!selectedDoc}>Export</button>
+                    <button className="ds-btn" onClick={acceptPassed}>Accept all PASS</button>
+                    <button className="ds-btn" onClick={() => exportChunks('accepted')}>Export accepted</button>
+                    <button className="ds-btn" onClick={() => exportChunks('file')} disabled={!selectedDoc}>File JSON</button>
+                    <button className="ds-btn primary" onClick={() => exportChunks('all')}>All files JSON</button>
                   </div>
                 </div>
               </section>
@@ -384,6 +398,16 @@ function ChunkRow({ chunk, open, isAdmin, onToggle, onDone, onNotice, onError }:
     } catch (e: any) { onError(e.message) } finally { setBusy('') }
   }
 
+  async function remove() {
+    if (!window.confirm('Delete this chunk from the library? The extracted file itself is not changed.')) return
+    setBusy('delete')
+    try {
+      await api.deleteChunk(chunk.doc, chunk.key, note)
+      onNotice('Chunk deleted.')
+      onDone()
+    } catch (e: any) { onError(e.message) } finally { setBusy('') }
+  }
+
   return (
     <div className="ds-chunk">
       <button className="ds-row ds-grid-row" aria-expanded={open} onClick={onToggle}>
@@ -414,6 +438,7 @@ function ChunkRow({ chunk, open, isAdmin, onToggle, onDone, onNotice, onError }:
               <div className="ds-actions">
                 <button className="ds-btn sm primary" disabled={locked || busy !== ''} onClick={save}><Pencil size={14} /> Save edit</button>
                 <button className="ds-btn sm" disabled={chunk.decision === 'ACCEPTED' || busy !== ''} onClick={accept}><Check size={14} /> Accept chunk</button>
+                <button className="ds-btn sm danger" disabled={locked || busy !== ''} onClick={remove}><Trash2 size={14} /> Delete chunk</button>
               </div>
               {(chunk.reasons?.length ?? 0) > 0 && (
                 <div className="ds-warn">
