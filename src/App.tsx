@@ -3,7 +3,7 @@ import { supabase, supabaseConfigured } from './supabase'
 import { api, assetUrl } from './api'
 import type { Chunk, Profile } from './types'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileText, LogOut, Pencil, RefreshCw, Search, Shield, ShieldCheck, UploadCloud, X } from 'lucide-react'
-import avaadaLogo from '../assets/avaada-logo.png'
+import avaadaLogo from './assets/avaada-logo.png'
 import './studio.css'
 
 const PAGE_SIZES = [5, 10, 15, 20, 50, 100] // page-size choices
@@ -415,10 +415,10 @@ function ChunkRow({ chunk, open, isAdmin, onToggle, onDone, onNotice, onError }:
                 <button className="ds-btn sm primary" disabled={locked || busy !== ''} onClick={save}><Pencil size={14} /> Save edit</button>
                 <button className="ds-btn sm" disabled={chunk.decision === 'ACCEPTED' || busy !== ''} onClick={accept}><Check size={14} /> Accept chunk</button>
               </div>
-              {chunk.reasons?.length > 0 && (
+              {(chunk.reasons?.length ?? 0) > 0 && (
                 <div className="ds-warn">
                   <CircleAlert size={16} />
-                  <ul>{chunk.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                  <ul>{(chunk.reasons ?? []).map((r, i) => <li key={i}>{r}</li>)}</ul>
                 </div>
               )}
               {chunk.original_text && (
@@ -427,10 +427,10 @@ function ChunkRow({ chunk, open, isAdmin, onToggle, onDone, onNotice, onError }:
                   <pre>{chunk.original_text}</pre>
                 </details>
               )}
-              {chunk.history?.length > 0 && (
+              {(chunk.history?.length ?? 0) > 0 && (
                 <details className="ds-orig">
-                  <summary>Review history ({chunk.history.length})</summary>
-                  {chunk.history.map((h, i) => <pre key={i}>{JSON.stringify(h, null, 2)}</pre>)}
+                  <summary>Review history ({chunk.history?.length ?? 0})</summary>
+                  {(chunk.history ?? []).map((h, i) => <pre key={i}>{JSON.stringify(h, null, 2)}</pre>)}
                 </details>
               )}
             </div>
