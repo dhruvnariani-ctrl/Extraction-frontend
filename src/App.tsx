@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured } from './supabase'
 import { api, assetUrl } from './api'
+import ChunkAssets from './ChunkAssets'
 import type { Chunk, Profile } from './types'
 import {
   Check,
@@ -407,7 +408,8 @@ function App() {
       if (jobId) {
         let completed = false
 
-        for (let i = 0; i < 180; i++) {
+        // Scanned PDFs can take many minutes; the backend stops a job after 60.
+        for (let i = 0; i < 1200; i++) {
           await new Promise((resolve) => setTimeout(resolve, 3000))
 
           const job: any = await api.job(jobId)
@@ -1177,6 +1179,8 @@ function ChunkRow({
                 rows={8}
                 disabled={locked}
               />
+
+              <ChunkAssets chunk={chunk} />
 
               <label className="ds-fld">
                 <span className="ds-lbl">Review note (optional)</span>

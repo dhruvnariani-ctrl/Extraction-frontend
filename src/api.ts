@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Chunk, DocumentRecord, Job, Profile } from './types'
+import type { Chunk, ChunkAsset, DocumentRecord, Job, Profile } from './types'
 
 const base = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
 
@@ -29,6 +29,11 @@ export const api = {
   items: async () => {
     const r = await request<{ items?: Chunk[] } | Chunk[]>('/api/items')
     return Array.isArray(r) ? r : r.items ?? []
+  },
+  assets: async (doc: string, key: string) => {
+    const query = new URLSearchParams({ doc, key })
+    const r = await request<{ items: ChunkAsset[] }>(`/api/assets?${query}`)
+    return r.items
   },
   accept: (doc: string, key: string, note = '') =>
     request('/api/accept', { method: 'POST', body: JSON.stringify({ doc, key, note }) }),
