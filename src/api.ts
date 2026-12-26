@@ -55,6 +55,8 @@ export const api = {
     })
   },
   job: (id: string) => request<Job>(`/api/jobs/${encodeURIComponent(id)}`),
+  cancelJob: (id: string) =>
+    request(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
   source: async (doc: string) => {
     if (!base) throw new Error('VITE_API_URL is not configured.')
     const { data: { session } } = await supabase!.auth.getSession()

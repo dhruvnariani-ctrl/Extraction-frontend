@@ -9,4 +9,4 @@ export interface Chunk {
 }
 export interface ChunkAsset { name: string; url: string }
 export interface DocumentRecord { id?: string; name: string; filename?: string; status?: string; chunks?: number; owner_id?: string; created_at?: string }
-export interface Job { id: string; status: string; progress?: number; error?: string; document_id?: string }
+export interface Job { id: string; status: string; progress?: number | null; stage?: string | null; error?: string | null; document_id?: string }

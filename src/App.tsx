@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured } from './supabase'
 import { api, assetUrl } from './api'
@@ -90,6 +89,10 @@ function App() {
   const [notice, setNotice] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
+  const [activeJob, setActiveJob] = useState<string | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const watchingRef = useRef<string | null>(null)
   const [users, setUsers] = useState<Profile[]>([])
   const [userSearch, setUserSearch] = useState('')
   const [savingRole, setSavingRole] = useState('')
@@ -406,38 +409,9 @@ function App() {
       )
 
       if (jobId) {
-        let completed = false
-
-        // Scanned PDFs can take many minutes; the backend stops a job after 60.
-        for (let i = 0; i < 1200; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 3000))
-
-          const job: any = await api.job(jobId)
-          const jobStatus = String(job.status).toLowerCase()
-
-          setUploadMessage(
-            `Extraction ${job.status}${
-              job.progress != null ? ` · ${job.progress}%` : ''
-            }`,
-          )
-
-          if (jobStatus === 'failed') {
-            throw new Error(job.error || 'Extraction failed')
-          }
-
-          if (
-            ['completed', 'complete', 'succeeded'].includes(jobStatus)
-          ) {
-            completed = true
-            break
-          }
-        }
-
-        if (!completed) {
-          throw new Error(
-            'Extraction is taking longer than expected. Check the job status and refresh the document list later.',
-          )
-        }
+        rememberJob(jobId)
+        await watchJob(jobId)
+        return
       }
 
       await load()
@@ -446,9 +420,108 @@ function App() {
       setError(getErrorMessage(err))
       setUploadMessage('')
     } finally {
+      // watchJob resets this itself; this covers a failed upload.
+      if (!watchingRef.current) setUploading(false)
+    }
+  }
+
+  // The job id is kept so progress and Cancel come back after a page reload.
+  const jobStorageKey = `pagewise-job-${profile?.id ?? ''}`
+
+  function rememberJob(jobId: string | null) {
+    try {
+      if (jobId) localStorage.setItem(jobStorageKey, jobId)
+      else localStorage.removeItem(jobStorageKey)
+    } catch {
+      // Storage can be unavailable; only resuming after a reload is lost.
+    }
+  }
+
+  async function watchJob(jobId: string) {
+    if (watchingRef.current) return
+    watchingRef.current = jobId
+    setActiveJob(jobId)
+    setUploading(true)
+
+    try {
+      // Keep checking until the backend reports an end state; it enforces the time limit.
+      let failures = 0
+
+      for (;;) {
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+
+        let job
+        try {
+          job = await api.job(jobId)
+          failures = 0
+        } catch (err) {
+          // A server restart makes a few checks fail; the job is retried, so keep waiting.
+          if (getErrorMessage(err) === 'Job not found') {
+            rememberJob(null)
+            throw err
+          }
+          if (++failures >= 100) throw err
+          continue
+        }
+
+        const jobStatus = String(job.status).toLowerCase()
+
+        setProgress(job.progress ?? null)
+        setUploadMessage(
+          `Extraction ${job.status}${job.stage ? ` · ${job.stage}` : ''}${
+            job.progress != null ? ` · ${job.progress}%` : ''
+          }`,
+        )
+
+        if (jobStatus === 'failed') {
+          rememberJob(null)
+          if (job.error === 'Cancelled by user') {
+            setUploadMessage('')
+            setNotice('Extraction cancelled.')
+            return
+          }
+          throw new Error(job.error || 'Extraction failed')
+        }
+
+        if (['completed', 'complete', 'succeeded'].includes(jobStatus)) break
+      }
+
+      rememberJob(null)
+      await load()
+      setNotice('Document extracted and added to your library.')
+    } catch (err) {
+      setError(getErrorMessage(err))
+      setUploadMessage('')
+    } finally {
+      watchingRef.current = null
+      setActiveJob(null)
+      setProgress(null)
+      setCancelling(false)
       setUploading(false)
     }
   }
+
+  async function cancelUpload() {
+    if (!activeJob || !window.confirm('Cancel this extraction?')) return
+    setCancelling(true)
+    try {
+      await api.cancelJob(activeJob)
+    } catch (err) {
+      setError(getErrorMessage(err))
+      setCancelling(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!profile?.id) return
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(jobStorageKey)
+    } catch {
+      return
+    }
+    if (saved) void watchJob(saved)
+  }, [profile?.id])
 
   async function exportChunks(mode: 'accepted' | 'file' | 'all') {
     const exportQuery =
@@ -853,6 +926,25 @@ function App() {
                       />
                     </label>
                   </div>
+
+                  {activeJob && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+                      <progress
+                        style={{ flex: 1 }}
+                        max={100}
+                        value={progress ?? undefined}
+                        aria-label="Extraction progress"
+                      />
+                      <button
+                        type="button"
+                        className="ds-btn"
+                        onClick={() => void cancelUpload()}
+                        disabled={cancelling}
+                      >
+                        {cancelling ? 'Cancelling…' : 'Cancel'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </details>
             </aside>
