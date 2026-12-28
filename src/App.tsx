@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured } from './supabase'
 import { api, assetUrl } from './api'
 import ChunkAssets from './ChunkAssets'
+import ConfirmDialog from './ConfirmDialog'
 import type { Chunk, Profile } from './types'
 import {
   Check,
@@ -91,6 +92,7 @@ function App() {
   const [uploadMessage, setUploadMessage] = useState('')
   const [activeJob, setActiveJob] = useState<string | null>(null)
   const [deletingDoc, setDeletingDoc] = useState('')
+  const [confirmDoc, setConfirmDoc] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const watchingRef = useRef<string | null>(null)
@@ -503,14 +505,6 @@ function App() {
   }
 
   async function deleteDocument(doc: string) {
-    const count = chunks.filter((c) => c.doc === doc).length
-    if (
-      !window.confirm(
-        `Delete "${doc}"?\n\nThis permanently removes the file, its ${count} chunks, figures and review history.`,
-      )
-    )
-      return
-
     setDeletingDoc(doc)
     setError('')
     try {
@@ -523,6 +517,7 @@ function App() {
       setError(getErrorMessage(err))
     } finally {
       setDeletingDoc('')
+      setConfirmDoc('')
     }
   }
 
@@ -1003,10 +998,19 @@ function App() {
                     ).length
 
                     return (
-                      <div key={doc} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div
+                        key={doc}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingRight: 16,
+                          borderBottom: '1px solid #d9e0ea',
+                        }}
+                      >
                       <button
                         className="ds-docrow"
-                        style={{ flex: 1, minWidth: 0 }}
+                        style={{ flex: 1, minWidth: 0, borderBottom: 'none' }}
                         onClick={() => {
                           setSelectedDoc(doc)
                           setOpenKeys(new Set())
@@ -1035,13 +1039,14 @@ function App() {
                       </button>
                       <button
                         type="button"
-                        className="ds-btn"
-                        onClick={() => void deleteDocument(doc)}
+                        className="ds-btn sm danger"
+                        onClick={() => setConfirmDoc(doc)}
                         disabled={deletingDoc !== ''}
                         aria-label={`Delete ${doc}`}
                         title="Delete file and all its chunks"
+                        style={{ width: 36, height: 36, padding: 0, justifyContent: 'center', flexShrink: 0 }}
                       >
-                        <Trash2 size={14} /> {deletingDoc === doc ? 'Deleting…' : 'Delete'}
+                        <Trash2 size={16} />
                       </button>
                       </div>
                     )
@@ -1062,6 +1067,17 @@ function App() {
             </div>
           </div>
         )}
+
+        <ConfirmDialog
+          open={confirmDoc !== ''}
+          title="Delete this file?"
+          subject={confirmDoc}
+          message={`Its ${chunks.filter((c) => c.doc === confirmDoc).length} chunks, figures, original file and review history will be removed permanently.`}
+          confirmLabel="Delete file"
+          busy={deletingDoc !== ''}
+          onConfirm={() => void deleteDocument(confirmDoc)}
+          onCancel={() => setConfirmDoc('')}
+        />
 
         {/* ADMIN / USER ACCESS */}
         {tab === 'admin' && isAdmin && (
@@ -1192,6 +1208,7 @@ function ChunkRow({
   const st = statusOf(chunk)
   const locked = !isAdmin && chunk.decision === 'ACCEPTED'
   const page = pageOf(chunk.location)
+  const [confirming, setConfirming] = useState(false)
   const elements = chunk.element_ids?.length ?? 0
   const preview = chunk.text.replace(/\s+/g, ' ').trim().slice(0, 160)
 
@@ -1228,14 +1245,7 @@ function ChunkRow({
   }
 
   async function remove() {
-    if (
-      !window.confirm(
-        'Delete this chunk from the library? The extracted file itself is not changed.',
-      )
-    ) {
-      return
-    }
-
+    setConfirming(false)
     setBusy('delete')
 
     try {
@@ -1280,10 +1290,22 @@ function ChunkRow({
           {chunk.doc}
         </div>
 
-        <div className="ds-num">{page ? `p. ${page}` : '—'}</div>
+        <div className="ds-num">
+          {page ? `Page ${page}` : '—'}
+          {chunk.chunk_number ? `, Chunk ${chunk.chunk_number}` : ''}
+        </div>
         <div className="ds-num">{tokensOf(chunk.text)}</div>
         <div className="ds-num">{elements}</div>
       </button>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Delete this chunk?"
+        message="It is removed from the library. The uploaded file is not changed."
+        confirmLabel="Delete chunk"
+        onConfirm={() => void remove()}
+        onCancel={() => setConfirming(false)}
+      />
 
       {open && (
         <div className="ds-detail">
@@ -1343,7 +1365,7 @@ function ChunkRow({
                 <button
                   className="ds-btn sm danger"
                   disabled={locked || busy !== ''}
-                  onClick={remove}
+                  onClick={() => setConfirming(true)}
                 >
                   <Trash2 size={14} /> Delete chunk
                 </button>
@@ -1401,7 +1423,10 @@ function ChunkRow({
 
               <dl>
                 <dt>Location</dt>
-                <dd>{chunk.location || '—'}</dd>
+                <dd>
+                    {chunk.location || '—'}
+                    {chunk.chunk_number ? `, Chunk ${chunk.chunk_number}` : ''}
+                  </dd>
 
                 <dt>Section</dt>
                 <dd>{chunk.section || '—'}</dd>
