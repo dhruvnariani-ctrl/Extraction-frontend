@@ -90,6 +90,7 @@ function App() {
   const [uploading, setUploading] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
   const [activeJob, setActiveJob] = useState<string | null>(null)
+  const [deletingDoc, setDeletingDoc] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const watchingRef = useRef<string | null>(null)
@@ -498,6 +499,30 @@ function App() {
       setProgress(null)
       setCancelling(false)
       setUploading(false)
+    }
+  }
+
+  async function deleteDocument(doc: string) {
+    const count = chunks.filter((c) => c.doc === doc).length
+    if (
+      !window.confirm(
+        `Delete "${doc}"?\n\nThis permanently removes the file, its ${count} chunks, figures and review history.`,
+      )
+    )
+      return
+
+    setDeletingDoc(doc)
+    setError('')
+    try {
+      const result = await api.deleteDocument(doc)
+      if (selectedDoc === doc) setSelectedDoc('')
+      await load()
+      if (result.warning) setError(result.warning)
+      else setNotice(`Deleted ${doc} and its ${result.chunks} chunks.`)
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setDeletingDoc('')
     }
   }
 
@@ -978,9 +1003,10 @@ function App() {
                     ).length
 
                     return (
+                      <div key={doc} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <button
-                        key={doc}
                         className="ds-docrow"
+                        style={{ flex: 1, minWidth: 0 }}
                         onClick={() => {
                           setSelectedDoc(doc)
                           setOpenKeys(new Set())
@@ -1007,6 +1033,17 @@ function App() {
 
                         <ChevronRight size={16} className="ds-muted" />
                       </button>
+                      <button
+                        type="button"
+                        className="ds-btn"
+                        onClick={() => void deleteDocument(doc)}
+                        disabled={deletingDoc !== ''}
+                        aria-label={`Delete ${doc}`}
+                        title="Delete file and all its chunks"
+                      >
+                        <Trash2 size={14} /> {deletingDoc === doc ? 'Deleting…' : 'Delete'}
+                      </button>
+                      </div>
                     )
                   })
                 )}

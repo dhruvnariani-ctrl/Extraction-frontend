@@ -35,6 +35,11 @@ export const api = {
     const r = await request<{ items: ChunkAsset[] }>(`/api/assets?${query}`)
     return r.items
   },
+  deleteDocument: (doc: string) =>
+    request<{ ok: boolean; chunks: number; warning?: string | null }>(
+      `/api/documents?${new URLSearchParams({ doc })}`,
+      { method: 'DELETE' },
+    ),
   accept: (doc: string, key: string, note = '') =>
     request('/api/accept', { method: 'POST', body: JSON.stringify({ doc, key, note }) }),
   deleteChunk: (doc: string, key: string, note = '') =>
