@@ -6,12 +6,20 @@ import ConfirmDialog from './ConfirmDialog'
 import type { Chunk, Profile } from './types'
 import {
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
+  Download,
+  ExternalLink,
+  FileJson,
   FileText,
+  FolderArchive,
+  Lock,
   LogOut,
   Pencil,
   RefreshCw,
@@ -95,8 +103,10 @@ function App() {
   const [confirmDoc, setConfirmDoc] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
   const [cancelling, setCancelling] = useState(false)
+  const [uploadName, setUploadName] = useState('')
   const watchingRef = useRef<string | null>(null)
   const [users, setUsers] = useState<Profile[]>([])
+  const [usersLoading, setUsersLoading] = useState(false)
   const [userSearch, setUserSearch] = useState('')
   const [savingRole, setSavingRole] = useState('')
 
@@ -267,10 +277,13 @@ function App() {
   }, [profile?.id])
 
   async function loadUsers() {
+    setUsersLoading(true)
     try {
       setUsers(await api.adminUsers())
     } catch (err) {
       setError(getErrorMessage(err))
+    } finally {
+      setUsersLoading(false)
     }
   }
 
@@ -377,6 +390,15 @@ function App() {
     if (s in counts) counts[s]++
   })
 
+  function resetFilters() {
+    setQuery('')
+    setSelectedDoc('')
+    setStatus('ALL')
+    setKind('ALL')
+    setShowAccepted(true)
+    setOpenKeys(new Set())
+  }
+
   function toggleOpen(k: string) {
     setOpenKeys((previous) => {
       const next = new Set(previous)
@@ -399,6 +421,7 @@ function App() {
     }
 
     setUploading(true)
+    setUploadName(file.name)
     setUploadMessage('Uploading and queueing extraction…')
     setError('')
 
@@ -700,44 +723,35 @@ function App() {
           <div className="ds-layout">
             <aside className="ds-side">
               <section className="ds-panel ds-filters">
-                <div className="ds-fgrid">
-                  <label className="ds-fld s-search">
-                    <span className="ds-lbl">Search</span>
-                    <div className="ds-inputwrap">
-                      <Search size={16} />
-                      <input
-                        type="search"
-                        placeholder="Search chunks, sections, reasons…"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                      />
-                    </div>
-                  </label>
+                <div className="ds-filter-head">
+                  <h2>Filter chunks</h2>
+                  <button type="button" className="ds-linkbtn" onClick={resetFilters}>
+                    Reset
+                  </button>
+                </div>
 
-                  <label className="ds-fld s-doc">
-                    <span className="ds-lbl">Document</span>
-                    <select
-                      value={selectedDoc}
-                      onChange={(e) => {
-                        setSelectedDoc(e.target.value)
-                        setOpenKeys(new Set())
-                      }}
-                    >
-                      <option value="">All documents</option>
-                      {docs.map((doc) => (
-                        <option key={doc} value={doc}>
-                          {doc}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                <label className="ds-fld">
+                  <span className="ds-lbl">Document</span>
+                  <select
+                    value={selectedDoc}
+                    onChange={(e) => {
+                      setSelectedDoc(e.target.value)
+                      setOpenKeys(new Set())
+                    }}
+                  >
+                    <option value="">All documents ({docs.length})</option>
+                    {docs.map((doc) => (
+                      <option key={doc} value={doc}>
+                        {doc}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-                  <label className="ds-fld s-status">
+                <div className="ds-row2">
+                  <label className="ds-fld">
                     <span className="ds-lbl">Status</span>
-                    <select
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value)}
-                    >
+                    <select value={status} onChange={(e) => setStatus(e.target.value)}>
                       <option value="ALL">All statuses</option>
                       <option>PASS</option>
                       <option>WARN</option>
@@ -747,107 +761,111 @@ function App() {
                     </select>
                   </label>
 
-                  <label className="ds-fld s-kind">
+                  <label className="ds-fld">
                     <span className="ds-lbl">Type</span>
-                    <select
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value)}
-                    >
-                      <option value="ALL">All</option>
+                    <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                      <option value="ALL">All types</option>
                       {kinds.map((k) => (
                         <option key={k}>{k}</option>
                       ))}
                     </select>
                   </label>
-
-                  <div className="ds-fact end">
-                    <button
-                      className="ds-btn"
-                      onClick={() =>
-                        setOpenKeys(new Set(pageItems.map(keyOf)))
-                      }
-                    >
-                      Expand
-                    </button>
-
-                    <button
-                      className="ds-btn"
-                      onClick={() => setOpenKeys(new Set())}
-                    >
-                      Collapse
-                    </button>
-
-                    <button className="ds-btn" onClick={acceptPassed}>
-                      Accept all PASS
-                    </button>
-
-                    <button
-                      className="ds-btn"
-                      onClick={() => exportChunks('accepted')}
-                    >
-                      Export accepted
-                    </button>
-
-                    <button
-                      className="ds-btn"
-                      onClick={() => exportChunks('file')}
-                      disabled={!selectedDoc}
-                    >
-                      File JSON
-                    </button>
-
-                    <button
-                      className="ds-btn primary"
-                      onClick={() => exportChunks('all')}
-                    >
-                      All files JSON
-                    </button>
-                  </div>
                 </div>
+
+                <label className="ds-check">
+                  <input
+                    type="checkbox"
+                    checked={showAccepted}
+                    onChange={(e) => setShowAccepted(e.target.checked)}
+                  />
+                  Include accepted chunks
+                </label>
+
+                <div className="ds-batch">
+
+                <button
+                  type="button"
+                  className="ds-btn primary wide"
+                  onClick={acceptPassed}
+                  disabled={counts.PASS === 0}
+                >
+                  <CheckCheck size={16} />
+                  Accept all PASS ({counts.PASS})
+                </button>
+
+                <div className="ds-export-block">
+                  <span className="ds-eyebrow-lbl">Export JSON</span>
+
+                  <button
+                    type="button"
+                    className="ds-btn ds-export"
+                    onClick={() => exportChunks('accepted')}
+                  >
+                    Export accepted
+                    <Download size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ds-btn ds-export"
+                    onClick={() => exportChunks('file')}
+                    disabled={!selectedDoc}
+                  >
+                    File JSON
+                    <FileJson size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ds-btn ds-export"
+                    onClick={() => exportChunks('all')}
+                  >
+                    All files JSON
+                    <FolderArchive size={14} />
+                  </button>
+                </div>
+              </div>
               </section>
             </aside>
 
             <div className="ds-content">
-              <div className="ds-countbar">
-                <p>
-                  Showing {visible.length} of {docChunks.length} chunks
-                  {selectedDoc
-                    ? ''
-                    : ` across ${docs.length} document(s)`}
-                </p>
+              <div className="ds-toolbar">
+                <div className={`ds-toolbar-left ${selectedDoc ? '' : 'stacked'}`}>
+                  <p>
+                    Showing <span className="ds-strong">{visible.length}</span> of{' '}
+                    <span className="ds-strong">{docChunks.length}</span> chunks
+                    {selectedDoc ? '' : ` across ${docs.length} document(s)`}
+                  </p>
 
-                <div className="ds-legend">
-                  <span>
-                    <i className="ds-dot ok" />
-                    {counts.PASS} PASS
-                  </span>
-                  <span>
-                    <i className="ds-dot warn" />
-                    {counts.WARN} WARN
-                  </span>
-                  <span>
-                    <i className="ds-dot err" />
-                    {counts.REVIEW} REVIEW
-                  </span>
-                  <span>
-                    <i className="ds-dot" />
-                    {counts.HELD} HELD
-                  </span>
-                  <span>
-                    <i className="ds-dot acc" />
-                    {counts.ACCEPTED} ACCEPTED
-                  </span>
+                  <span className="ds-vdiv" aria-hidden="true" />
 
-                  <label className="ds-check">
-                    <input
-                      type="checkbox"
-                      checked={showAccepted}
-                      onChange={(e) =>
-                        setShowAccepted(e.target.checked)
-                      }
-                    />
-                    Include accepted
-                  </label>
+                  <div className="ds-chips">
+                    <span className="ds-chip pass">{counts.PASS} PASS</span>
+                    <span className="ds-chip warn">{counts.WARN} WARN</span>
+                    <span className="ds-chip review">{counts.REVIEW} REVIEW</span>
+                    <span className="ds-chip held">{counts.HELD} HELD</span>
+                    <span className="ds-chip accepted">{counts.ACCEPTED} ACCEPTED</span>
+                  </div>
+                </div>
+
+                <div className="ds-toolbar-actions">
+                  <button
+                    type="button"
+                    className="ds-btn sm"
+                    onClick={() => setOpenKeys(new Set(pageItems.map(keyOf)))}
+                  >
+                    <ChevronsUpDown size={14} />
+                    Expand
+                  </button>
+
+                  <button
+                    type="button"
+                    className="ds-btn sm"
+                    onClick={() => setOpenKeys(new Set())}
+                  >
+                    <ChevronsDownUp size={14} />
+                    Collapse
+                  </button>
                 </div>
               </div>
 
@@ -858,11 +876,10 @@ function App() {
                     Content
                   </div>
                   <div>Status</div>
-                  <div>Type</div>
-                  <div>Document</div>
-                  <div className="r">Page</div>
-                  <div className="r">Tokens</div>
-                  <div className="r">Elements</div>
+                  <div className="ds-col-opt">Type</div>
+                  <div className="ds-col-opt">Page / Chunk</div>
+                  <div className="ds-col-opt r">Tokens</div>
+                  <div className="ds-col-opt r">Elements</div>
                 </div>
 
                 {loading ? (
@@ -880,6 +897,7 @@ function App() {
                       chunk={c}
                       open={openKeys.has(keyOf(c))}
                       isAdmin={isAdmin}
+                      showDoc={!selectedDoc}
                       onToggle={() => toggleOpen(keyOf(c))}
                       onDone={load}
                       onNotice={setNotice}
@@ -905,32 +923,25 @@ function App() {
         {tab === 'documents' && (
           <div className="ds-layout">
             <aside className="ds-side">
-              <details className="ds-panel ds-upload" open>
-                <summary>
-                  <div className="ds-sumleft">
-                    <span className="ds-chev">›</span>
-                    <h2>Upload a document</h2>
-                  </div>
-                  <span className="ds-badge">
+              <section className="ds-panel">
+                <div className="ds-panel-head">
+                  <h2>Upload a document</h2>
+                  <span className="ds-chip pass">
                     {uploading ? 'Processing…' : 'Pipeline connected'}
                   </span>
-                </summary>
+                </div>
 
-                <div className="ds-ubody">
+                <div className="ds-panel-body">
                   <div className="ds-dropzone">
-                    <div className="ds-fileinfo">
-                      <FileText size={20} />
-                      <span>
-                        {uploadMessage ||
-                          'PDF, DOCX, XLSX, PPTX, CSV, XML, TXT or image'}
-                      </span>
-                    </div>
+                    <span className="ds-drop-icon" aria-hidden="true">
+                      <UploadCloud size={20} />
+                    </span>
+                    <b className="ds-drop-title">Drop a file or browse</b>
+                    <span className="ds-drop-hint">
+                      PDF, DOCX, XLSX, PPTX, CSV, XML, TXT or image (max 100 MB)
+                    </span>
 
-                    <label
-                      className={`ds-btn primary ${
-                        uploading ? 'disabled' : ''
-                      }`}
-                    >
+                    <label className={`ds-btn primary ${uploading ? 'disabled' : ''}`}>
                       <UploadCloud size={16} />
                       {uploading ? 'Processing…' : 'Upload & extract'}
 
@@ -947,26 +958,46 @@ function App() {
                     </label>
                   </div>
 
-                  {activeJob && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-                      <progress
-                        style={{ flex: 1 }}
-                        max={100}
-                        value={progress ?? undefined}
+                  {(uploading || activeJob) && (
+                    <div className="ds-progress">
+                      <div className="ds-progress-top">
+                        <span className="truncate">{uploadName || 'Extraction'}</span>
+                        <span className="ds-mono">
+                          {progress != null ? `${progress}%` : ''}
+                        </span>
+                      </div>
+
+                      <div
+                        className="ds-bar"
+                        role="progressbar"
                         aria-label="Extraction progress"
-                      />
-                      <button
-                        type="button"
-                        className="ds-btn"
-                        onClick={() => void cancelUpload()}
-                        disabled={cancelling}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progress ?? undefined}
                       >
-                        {cancelling ? 'Cancelling…' : 'Cancel'}
-                      </button>
+                        <i style={{ width: `${progress ?? 0}%` }} />
+                      </div>
+
+                      <div className="ds-progress-foot">
+                        <span className="truncate">
+                          {uploadMessage || 'Queueing extraction…'}
+                        </span>
+
+                        {activeJob && (
+                          <button
+                            type="button"
+                            className="ds-btn sm"
+                            onClick={() => void cancelUpload()}
+                            disabled={cancelling}
+                          >
+                            {cancelling ? 'Cancelling…' : 'Cancel'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
-              </details>
+              </section>
             </aside>
 
             <div className="ds-content">
@@ -974,10 +1005,10 @@ function App() {
                 <div className="ds-panel-head">
                   <div>
                     <h3>Documents</h3>
+                    <p>Click a document to inspect and review its extracted chunks.</p>
                   </div>
                   <span className="ds-mono ds-muted">
-                    {docs.length} doc(s) · {chunks.length} chunks ·{' '}
-                    {reviewCount} need review
+                    {docs.length} doc(s) · {chunks.length} chunks · {reviewCount} need review
                   </span>
                 </div>
 
@@ -998,56 +1029,45 @@ function App() {
                     ).length
 
                     return (
-                      <div
-                        key={doc}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 12,
-                          paddingRight: 16,
-                          borderBottom: '1px solid #d9e0ea',
-                        }}
-                      >
-                      <button
-                        className="ds-docrow"
-                        style={{ flex: 1, minWidth: 0, borderBottom: 'none' }}
-                        onClick={() => {
-                          setSelectedDoc(doc)
-                          setOpenKeys(new Set())
-                          setTab('chunks')
-                        }}
-                      >
-                        <div className="ds-doc-icon">
-                          <FileText size={18} />
-                        </div>
+                      <div key={doc} className="ds-docline">
+                        <button
+                          className="ds-docrow"
+                          onClick={() => {
+                            setSelectedDoc(doc)
+                            setOpenKeys(new Set())
+                            setTab('chunks')
+                          }}
+                        >
+                          <div className="ds-doc-icon">
+                            <FileText size={18} />
+                          </div>
 
-                        <div className="ds-doc-info">
-                          <b className="truncate">{doc}</b>
-                          <span>
-                            {rows.length} chunks ·{' '}
-                            {rows[0]?.source_type?.toUpperCase() ||
-                              'DOCUMENT'}
-                          </span>
-                        </div>
+                          <div className="ds-doc-info">
+                            <b className="truncate">{doc}</b>
+                            <span>
+                              {rows.length} chunks ·{' '}
+                              {rows[0]?.source_type?.toUpperCase() || 'DOCUMENT'}
+                            </span>
+                          </div>
 
-                        <div className="ds-doc-metrics">
-                          <span>{pending} need review</span>
-                          <span>{accepted} accepted</span>
-                        </div>
+                          <div className="ds-doc-metrics">
+                            <span className="ds-tag warn">{pending} need review</span>
+                            <span className="ds-tag pass">{accepted} accepted</span>
+                          </div>
 
-                        <ChevronRight size={16} className="ds-muted" />
-                      </button>
-                      <button
-                        type="button"
-                        className="ds-btn sm danger"
-                        onClick={() => setConfirmDoc(doc)}
-                        disabled={deletingDoc !== ''}
-                        aria-label={`Delete ${doc}`}
-                        title="Delete file and all its chunks"
-                        style={{ width: 36, height: 36, padding: 0, justifyContent: 'center', flexShrink: 0 }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                          <ChevronRight size={16} className="ds-muted" />
+                        </button>
+
+                        <button
+                          type="button"
+                          className="ds-btn sm danger square"
+                          onClick={() => setConfirmDoc(doc)}
+                          disabled={deletingDoc !== ''}
+                          aria-label={`Delete ${doc}`}
+                          title="Delete file and all its chunks"
+                        >
+                          <Trash2 size={16} />
+                        </button>
                       </div>
                     )
                   })
@@ -1089,28 +1109,42 @@ function App() {
                     <h3>Manage user access</h3>
                     <p>Grant or revoke administrator access.</p>
                   </div>
-                  <ShieldCheck size={20} />
+                  <span className="ds-icon-tile" aria-hidden="true">
+                    <ShieldCheck size={18} />
+                  </span>
                 </div>
 
-                <div className="ds-admin-note">
-                  Admin access is assigned by the backend, not by the
-                  browser. Keep at least one trusted administrator.
-                </div>
+                <div className="ds-panel-body">
+                  <div className="ds-admin-note">
+                    Admin access is assigned by the backend, not by the
+                    browser. Keep at least one trusted administrator.
+                  </div>
 
-                <div className="ds-inputwrap ds-usersearch">
-                  <Search size={16} />
-                  <input
-                    type="search"
-                    placeholder="Search by email…"
-                    value={userSearch}
-                    onChange={(e) => setUserSearch(e.target.value)}
-                  />
+                  <label className="ds-fld">
+                    <span className="ds-lbl">Search users</span>
+                    <div className="ds-inputwrap">
+                      <Search size={16} />
+                      <input
+                        type="search"
+                        placeholder="Search by email…"
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                      />
+                    </div>
+                  </label>
                 </div>
               </section>
             </aside>
 
             <div className="ds-content">
               <section className="ds-panel">
+                <div className="ds-panel-head">
+                  <h3>Workspace members</h3>
+                  <span className="ds-mono ds-muted">
+                    {users.length} users · {users.filter((u) => u.role === 'admin').length} admins
+                  </span>
+                </div>
+
                 <div className="ds-table">
                   <div className="ds-table-head">
                     <span>User</span>
@@ -1132,18 +1166,13 @@ function App() {
                             : 'ds-role-member'
                         }
                       >
-                        {u.role}
+                        {u.role === 'admin' ? 'Admin' : 'User'}
                       </span>
 
                       <div>
                         <button
-                          className={`ds-btn sm ${
-                            u.role === 'admin' ? '' : 'primary'
-                          }`}
-                          disabled={
-                            savingRole === u.id ||
-                            u.id === profile?.id
-                          }
+                          className={`ds-btn sm ${u.role === 'admin' ? '' : 'primary'}`}
+                          disabled={savingRole === u.id || u.id === profile?.id}
                           onClick={() =>
                             changeRole(
                               u,
@@ -1162,11 +1191,11 @@ function App() {
                   ))}
                 </div>
 
-                {users.length === 0 && (
-                  <div className="ds-empty">
-                    No users returned by the backend.
-                  </div>
-                )}
+                {usersLoading ? (
+                  <div className="ds-empty">Loading users…</div>
+                ) : users.length === 0 ? (
+                  <div className="ds-empty">No users found.</div>
+                ) : null}
               </section>
             </div>
           </div>
@@ -1184,6 +1213,7 @@ function ChunkRow({
   chunk,
   open,
   isAdmin,
+  showDoc,
   onToggle,
   onDone,
   onNotice,
@@ -1192,6 +1222,7 @@ function ChunkRow({
   chunk: ChunkWithOriginal
   open: boolean
   isAdmin: boolean
+  showDoc: boolean
   onToggle: () => void
   onDone: () => void
   onNotice: (m: string) => void
@@ -1262,7 +1293,7 @@ function ChunkRow({
   return (
     <div className="ds-chunk">
       <button
-        className="ds-row ds-grid-row"
+        className={`ds-row ds-grid-row ${open ? 'open' : ''}`}
         aria-expanded={open}
         onClick={onToggle}
       >
@@ -1271,31 +1302,26 @@ function ChunkRow({
             size={16}
             className={`ds-chev ${open ? 'open' : ''}`}
           />
-          <span className="ds-ctext">
-            {preview || '(empty chunk)'}
+          <span className="ds-ctext-wrap">
+            <span className="ds-ctext">{preview || '(empty chunk)'}</span>
+            {showDoc && <span className="ds-cdoc">{chunk.doc}</span>}
           </span>
         </div>
 
         <div>
-          <span className={`ds-status ds-st-${st.toLowerCase()}`}>
-            {st}
-          </span>
+          <span className={`ds-status ds-st-${st.toLowerCase()}`}>{st}</span>
         </div>
 
-        <div>
+        <div className="ds-col-opt">
           <span className="ds-badge">{chunk.kind || 'chunk'}</span>
         </div>
 
-        <div className="ds-cdoc" title={chunk.doc}>
-          {chunk.doc}
-        </div>
-
-        <div className="ds-num">
+        <div className="ds-num ds-numl ds-col-opt">
           {page ? `Page ${page}` : '—'}
           {chunk.chunk_number ? `, Chunk ${chunk.chunk_number}` : ''}
         </div>
-        <div className="ds-num">{tokensOf(chunk.text)}</div>
-        <div className="ds-num">{elements}</div>
+        <div className="ds-num ds-col-opt">{tokensOf(chunk.text)}</div>
+        <div className="ds-num ds-col-opt">{elements}</div>
       </button>
 
       <ConfirmDialog
@@ -1315,9 +1341,7 @@ function ChunkRow({
                 <span className="ds-lbl">Extracted chunk content</span>
                 <button
                   className="ds-btn sm"
-                  onClick={() =>
-                    navigator.clipboard.writeText(chunk.text)
-                  }
+                  onClick={() => navigator.clipboard.writeText(chunk.text)}
                 >
                   <Copy size={14} /> Copy text
                 </button>
@@ -1325,11 +1349,23 @@ function ChunkRow({
 
               <textarea
                 className="ds-textarea"
+                aria-label="Extracted chunk content"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                rows={8}
+                rows={7}
                 disabled={locked}
               />
+
+              {(chunk.reasons?.length ?? 0) > 0 && (
+                <div className="ds-warn" role="status">
+                  <CircleAlert size={16} />
+                  <ul>
+                    {(chunk.reasons ?? []).map((reason, i) => (
+                      <li key={i}>{reason}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <ChunkAssets chunk={chunk} />
 
@@ -1354,16 +1390,14 @@ function ChunkRow({
 
                 <button
                   className="ds-btn sm"
-                  disabled={
-                    chunk.decision === 'ACCEPTED' || busy !== ''
-                  }
+                  disabled={chunk.decision === 'ACCEPTED' || busy !== ''}
                   onClick={accept}
                 >
-                  <Check size={14} /> Accept chunk
+                  <Check size={14} className="ds-ok-ico" /> Accept chunk
                 </button>
 
                 <button
-                  className="ds-btn sm danger"
+                  className="ds-btn sm danger ds-push"
                   disabled={locked || busy !== ''}
                   onClick={() => setConfirming(true)}
                 >
@@ -1371,45 +1405,32 @@ function ChunkRow({
                 </button>
               </div>
 
-              {(chunk.reasons?.length ?? 0) > 0 && (
-                <div className="ds-warn">
-                  <CircleAlert size={16} />
-                  <ul>
-                    {(chunk.reasons ?? []).map((reason, i) => (
-                      <li key={i}>{reason}</li>
-                    ))}
-                  </ul>
+              {(chunk.original_text || (chunk.history?.length ?? 0) > 0) && (
+                <div className="ds-orig-grid">
+                  {chunk.original_text && (
+                    <details className="ds-orig">
+                      <summary>Original extracted text</summary>
+                      <pre>{chunk.original_text}</pre>
+                    </details>
+                  )}
+
+                  {(chunk.history?.length ?? 0) > 0 && (
+                    <details className="ds-orig">
+                      <summary>Review history ({chunk.history?.length ?? 0})</summary>
+                      {(chunk.history ?? []).map((h, i) => (
+                        <pre key={i}>{JSON.stringify(h, null, 2)}</pre>
+                      ))}
+                    </details>
+                  )}
                 </div>
-              )}
-
-              {chunk.original_text && (
-                <details className="ds-orig">
-                  <summary>Original extracted text</summary>
-                  <pre>{chunk.original_text}</pre>
-                </details>
-              )}
-
-              {(chunk.history?.length ?? 0) > 0 && (
-                <details className="ds-orig">
-                  <summary>
-                    Review history ({chunk.history?.length ?? 0})
-                  </summary>
-                  {(chunk.history ?? []).map((h, i) => (
-                    <pre key={i}>{JSON.stringify(h, null, 2)}</pre>
-                  ))}
-                </details>
               )}
             </div>
 
             <aside className="ds-meta">
               {chunk.evidence && (
-                <div>
+                <div className="ds-evidence-block">
                   <span className="ds-lbl">Evidence / diagram</span>
-                  <a
-                    href={assetUrl(chunk.evidence)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <a href={assetUrl(chunk.evidence)} target="_blank" rel="noreferrer">
                     <img
                       className="ds-evidence"
                       src={assetUrl(chunk.evidence)}
@@ -1419,46 +1440,44 @@ function ChunkRow({
                 </div>
               )}
 
-              <div className="ds-lbl">Chunk metadata</div>
+              <div>
+                <span className="ds-lbl">Chunk metadata</span>
 
-              <dl>
-                <dt>Location</dt>
-                <dd>
+                <dl>
+                  <dt>Location</dt>
+                  <dd>
                     {chunk.location || '—'}
                     {chunk.chunk_number ? `, Chunk ${chunk.chunk_number}` : ''}
                   </dd>
 
-                <dt>Section</dt>
-                <dd>{chunk.section || '—'}</dd>
+                  <dt>Section</dt>
+                  <dd>{chunk.section || '—'}</dd>
 
-                <dt>Elements</dt>
-                <dd>{elements}</dd>
+                  <dt>Elements</dt>
+                  <dd>{elements}</dd>
 
-                <dt>Char length</dt>
-                <dd>{chunk.text.length.toLocaleString()} chars</dd>
+                  <dt>Char length</dt>
+                  <dd>{chunk.text.length.toLocaleString()} chars</dd>
 
-                <dt>Decision</dt>
-                <dd>{chunk.decision || 'Pending'}</dd>
+                  <dt>Decision</dt>
+                  <dd>{chunk.decision || 'Pending'}</dd>
 
-                <dt>Chunk ID</dt>
-                <dd>{chunk.key}</dd>
-              </dl>
+                  <dt>Chunk ID</dt>
+                  <dd>{chunk.key}</dd>
+                </dl>
+              </div>
 
               {chunk.has_original && (
                 <button
-                  className="ds-btn sm"
+                  className="ds-btn sm ds-full"
                   onClick={() =>
                     api.source(chunk.doc).then((blob) => {
                       const url = URL.createObjectURL(blob)
-                      window.open(
-                        url,
-                        '_blank',
-                        'noopener,noreferrer',
-                      )
+                      window.open(url, '_blank', 'noopener,noreferrer')
                     })
                   }
                 >
-                  <FileText size={14} /> Open original document
+                  <ExternalLink size={14} /> Open original document
                 </button>
               )}
             </aside>
@@ -1728,34 +1747,76 @@ function LoginPage({
   onSignIn: () => void
 }) {
   return (
-    <div className="ds-login">
-      <div className="ds-login-card ds-login-compact">
-        <img
-          className="ds-logo"
-          src={avaadaLogo}
-          alt="Avaada Group"
-        />
+    <div className="ds-split">
+      <section className="ds-login-hero">
+        <div className="ds-logo-box">
+          <img className="ds-logo" src={avaadaLogo} alt="Avaada Group" />
+        </div>
 
-        <h1>Avaada Extraction Pipeline</h1>
+        <div className="ds-login-copy">
+          <span className="ds-eyebrow">Avaada Extraction Pipeline</span>
 
-        <p>
-          Review extracted content, validate relationships and
-          manage document quality in one workspace.
-        </p>
+          <h2>Extract, validate, and ship structured document data.</h2>
 
-        <button
-          className="ds-btn primary wide"
-          onClick={onSignIn}
-        >
-          <GoogleIcon />
-          Continue with Google
-        </button>
+          <p>
+            Review extracted content, validate relationships against
+            technical diagrams, and manage document quality in one workspace.
+          </p>
 
-        <small>
-          Access is restricted to authenticated users. Your
-          documents are private to your account.
-        </small>
-      </div>
+          <ul className="ds-features">
+            <li>
+              <span className="ds-check-ico" aria-hidden="true">
+                <Check size={12} />
+              </span>
+              Automated PASS, WARN, and REVIEW validation flags
+            </li>
+            <li>
+              <span className="ds-check-ico" aria-hidden="true">
+                <Check size={12} />
+              </span>
+              Inline chunk editor with side-by-side diagram evidence
+            </li>
+            <li>
+              <span className="ds-check-ico" aria-hidden="true">
+                <Check size={12} />
+              </span>
+              One-click JSON export for accepted and verified chunks
+            </li>
+          </ul>
+        </div>
+
+        <span className="ds-login-foot">
+          Avaada Group · Solar &amp; Renewable Document Intelligence
+        </span>
+      </section>
+
+      <section className="ds-login-panel">
+        <div className="ds-login-card">
+          <span className="ds-login-top" aria-hidden="true" />
+
+          <span className="ds-eyebrow">Workspace sign in</span>
+
+          <h1>Avaada Extraction Pipeline</h1>
+
+          <p className="ds-login-sub">
+            Sign in with your organization Google account to access your
+            documents and review queue.
+          </p>
+
+          <button type="button" className="ds-btn ds-google wide" onClick={onSignIn}>
+            <GoogleIcon />
+            Continue with Google
+          </button>
+
+          <div className="ds-login-note">
+            <Lock size={14} />
+            <span>
+              Access is restricted to authenticated users. Your documents are
+              private to your account.
+            </span>
+          </div>
+        </div>
+      </section>
     </div>
   )
 }
